@@ -19,7 +19,8 @@ public class Dtos {
                                  Long createdById, String createdByName,
                                  Long assignedToId, String assignedToName,
                                  LocalDateTime createdAt, LocalDateTime dueAt, LocalDateTime resolvedAt,
-                                 boolean slaBreached) {}
+                                 boolean slaBreached, LocalDateTime responseDueAt,
+                                 LocalDateTime firstResponseAt, boolean responseBreached) {}
 
     public record CommentResponse(Long id, Long userId, String userName, Role userRole,
                                   String message, LocalDateTime createdAt) {}

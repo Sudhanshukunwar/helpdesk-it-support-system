@@ -34,7 +34,9 @@ public class AnalyticsService {
                 .mapToDouble(t -> ChronoUnit.MINUTES.between(t.getCreatedAt(), t.getResolvedAt()) / 60.0)
                 .average().orElse(0);
 
-        long breached = all.stream().filter(Ticket::isSlaBreached).count();
+        var now = java.time.LocalDateTime.now();
+        long breached = all.stream().filter(t -> t.isSlaBreached() || t.missedResponse(now)
+                || (t.getDueAt() != null && (t.getResolvedAt() == null ? now : t.getResolvedAt()).isAfter(t.getDueAt()))).count();
         double breachPct = all.isEmpty() ? 0 : breached * 100.0 / all.size();
 
         var load = all.stream().filter(t -> t.getAssignedTo() != null)
@@ -48,6 +50,6 @@ public class AnalyticsService {
                 .toList();
 
         return new AnalyticsSummary(all.size(), byStatus, byPriority,
-                Math.round(avgHours * 10) / 10.0, Math.round(breachPct * 10) / 10.0, load);
+                Math.round(avgHours * 600) / 600.0, Math.round(breachPct * 10) / 10.0, load);
     }
 }

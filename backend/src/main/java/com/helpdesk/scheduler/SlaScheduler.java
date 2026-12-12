@@ -25,6 +25,17 @@ public class SlaScheduler {
     @Scheduled(fixedRate = 60_000)
     @Transactional
     public void escalateBreached() {
+        var now = LocalDateTime.now();
+        for (Long id : tickets.missedResponses(now)) {
+            var ticket = tickets.forUpdate(id).orElse(null);
+            if (ticket == null || ticket.getResponseEscalatedAt() != null || !ticket.missedResponse(now)) continue;
+            ticket.setResponseEscalatedAt(now);
+            history.record(ticket, null, HistoryAction.SLA_BREACHED, "First response deadline missed");
+            String message = "First response overdue on ticket #" + id + " (" + ticket.getPriority() + ")";
+            notifications.notifyRole(Role.ADMIN, message, id);
+            if (ticket.getAssignedTo() == null) notifications.notifyRole(Role.SUPPORT, message, id);
+            else notifications.notify(ticket.getAssignedTo(), message, id);
+        }
         var overdue = tickets.findByStatusInAndSlaBreachedFalseAndDueAtBefore(
                 List.of(TicketStatus.OPEN, TicketStatus.IN_PROGRESS), LocalDateTime.now());
         for (var t : overdue) {

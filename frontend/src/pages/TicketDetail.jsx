@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { Badge, SlaBar, ErrorNote, STATUSES, fmt, label } from '../ui';
+import { useClock, ReplyTime, Badge, SlaBar, ErrorNote, STATUSES, fmt, label } from '../ui';
 
 export default function TicketDetail() {
+  const now = useClock();
   const { id } = useParams();
   const { user } = useAuth();
   const [t, setT] = useState(null);
@@ -85,8 +86,16 @@ export default function TicketDetail() {
         </section>
 
         <aside className="panel meta">
-          <h2>SLA</h2>
+          <h2>Resolution SLA</h2>
           <SlaBar ticket={t} />
+          {t.responseDueAt && <>
+            <h2 style={{ marginTop: 20 }}>First response</h2>
+            <ReplyTime ticket={t} now={now} />
+            <dl>
+              <dt>Reply due</dt><dd>{fmt(t.responseDueAt)}</dd>
+              {t.firstResponseAt && <><dt>Replied</dt><dd>{fmt(t.firstResponseAt)}</dd></>}
+            </dl>
+          </>}
           <dl>
             <dt>Requested by</dt><dd>{t.createdByName}</dd>
             <dt>Assigned to</dt><dd>{t.assignedToName || 'Unassigned'}</dd>

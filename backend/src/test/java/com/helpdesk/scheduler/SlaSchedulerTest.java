@@ -32,6 +32,19 @@ class SlaSchedulerTest {
     @InjectMocks SlaScheduler scheduler;
 
     @Test
+    void firstResponseEscalatesOnceEvenIfCandidateIsRepeated() {
+        var t = Ticket.builder().id(12L).priority(Priority.HIGH).status(TicketStatus.OPEN)
+                .responseDueAt(LocalDateTime.now().minusMinutes(1)).build();
+        when(tickets.missedResponses(any())).thenReturn(List.of(12L));
+        when(tickets.forUpdate(12L)).thenReturn(java.util.Optional.of(t));
+        scheduler.escalateBreached();
+        scheduler.escalateBreached();
+        verify(history).record(eq(t), isNull(), eq(HistoryAction.SLA_BREACHED), anyString());
+        verify(notifications).notifyRole(eq(Role.ADMIN), anyString(), eq(12L));
+        verify(notifications).notifyRole(eq(Role.SUPPORT), anyString(), eq(12L));
+    }
+
+    @Test
     void overdueTicketIsFlaggedLoggedAndEscalated() {
         var creator = User.builder().id(1L).name("Emp").email("e@x.com").password("h").role(Role.EMPLOYEE).build();
         var t = Ticket.builder().id(7L).title("Laptop").priority(Priority.CRITICAL).status(TicketStatus.OPEN)
