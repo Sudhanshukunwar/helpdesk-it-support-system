@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, NavLink, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { api } from './api';
@@ -14,9 +14,20 @@ function Layout() {
   const { user, logout } = useAuth();
   const [unread, setUnread] = useState(0);
 
+  const revision = useRef(0);
+  const markSeen = (all) => {
+    revision.current++;
+    setUnread(count => all ? 0 : Math.max(0, count - 1));
+  };
   useEffect(() => {
     let alive = true;
-    const poll = () => api('/api/notifications/unread-count').then((r) => alive && setUnread(r.count)).catch(() => {});
+    const poll = async () => {
+      const request = ++revision.current;
+      try {
+        const { count } = await api('/api/notifications/unread-count');
+        if (alive && request === revision.current) setUnread(count);
+      } catch { /* retain the last known count until the next poll */ }
+    };
     poll();
     const t = setInterval(poll, 20000);
     return () => { alive = false; clearInterval(t); };
@@ -42,7 +53,7 @@ function Layout() {
           <button className="link-btn" onClick={logout}>Sign out</button>
         </div>
       </aside>
-      <main className="main"><Outlet /></main>
+      <main className="main"><Outlet context={{ markSeen, unread }} /></main>
     </div>
   );
 }

@@ -56,8 +56,36 @@ class TicketServiceTest {
         }
         ticket = Ticket.builder().id(10L).title("VPN down").status(TicketStatus.OPEN)
                 .priority(Priority.HIGH).createdBy(employee).build();
+        when(tickets.forUpdate(10L)).thenReturn(Optional.of(ticket));
         when(tickets.findById(10L)).thenReturn(Optional.of(ticket));
         when(tickets.save(any(Ticket.class))).thenAnswer(i -> i.getArgument(0));
+    }
+
+    @Test
+    void firstStaffReplyStopsTheClockOnlyOnce() {
+        ticket.setResponseDueAt(LocalDateTime.now().plusHours(1));
+        when(comments.save(any(Comment.class))).thenAnswer(i -> i.getArgument(0));
+        service.addComment(10L, "More details", employee.getEmail());
+        service.claim(10L, agent.getEmail());
+        assertNull(ticket.getFirstResponseAt());
+        service.addComment(10L, "Investigating", agent.getEmail());
+        var first = ticket.getFirstResponseAt();
+        assertNotNull(first);
+        service.addComment(10L, "Update", admin.getEmail());
+        assertEquals(first, ticket.getFirstResponseAt());
+        assertFalse(ticket.missedResponse(first.plusDays(1)));
+    }
+
+    @Test
+    void legacyAndEarlyClosureAreExemptButLateRepliesCount() {
+        var now = LocalDateTime.now();
+        assertFalse(ticket.missedResponse(now));
+        ticket.setResponseDueAt(now.minusHours(1));
+        ticket.setResolvedAt(now.minusHours(2));
+        assertFalse(ticket.missedResponse(now));
+        ticket.setResolvedAt(null);
+        ticket.setFirstResponseAt(now);
+        assertTrue(ticket.missedResponse(now));
     }
 
     // ----- access rules -----
@@ -90,7 +118,9 @@ class TicketServiceTest {
         TicketResponse r = service.create(new CreateTicketRequest("Printer", "jammed", "Hardware", Priority.HIGH), "emp@x.com");
         LocalDateTime after = LocalDateTime.now();
         assertEquals(TicketStatus.OPEN, r.status());
+        assertEquals(r.dueAt().minusHours(6), r.responseDueAt());
         assertFalse(r.dueAt().isBefore(before.plusHours(8)));
+        assertEquals(r.dueAt().minusHours(6), r.responseDueAt());
         assertFalse(r.dueAt().isAfter(after.plusHours(8)));
     }
 
@@ -144,6 +174,9 @@ class TicketServiceTest {
         TicketResponse r = service.assign(10L, 3L, "admin@x.com");
         assertEquals(TicketStatus.IN_PROGRESS, r.status());
         assertEquals(3L, r.assignedToId());
+        service.assign(10L, 3L, "admin@x.com");
+        verify(notifications).notify(eq(agent), anyString(), eq(10L));
+        verify(notifications).notify(eq(employee), anyString(), eq(10L));
         verify(history).record(eq(ticket), eq(admin), eq(HistoryAction.ASSIGNED), contains("Assigned to"));
         verify(history).record(eq(ticket), eq(admin), eq(HistoryAction.STATUS_CHANGED), contains("In progress"));
     }

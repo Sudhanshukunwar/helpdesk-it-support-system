@@ -1,3 +1,37 @@
+import { useEffect, useState } from 'react';
+
+export function useClock() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+export const pendingReply = t => Boolean(t.responseDueAt && !t.firstResponseAt && !t.resolvedAt);
+export const overdue = (t, now) => !t.resolvedAt && (toDate(t.dueAt)?.getTime() < now ||
+  (pendingReply(t) && toDate(t.responseDueAt) < now));
+
+export function responseLabel(t, now) {
+  if (!t.responseDueAt) return '';
+  const deadline = toDate(t.responseDueAt);
+  const end = toDate(t.firstResponseAt || t.resolvedAt);
+  const missed = t.responseBreached || (end || now) > deadline;
+  if (t.firstResponseAt) return missed ? 'Late reply' : 'Replied on time';
+  if (end) return missed ? 'Reply missed' : 'Closed before reply';
+  return missed ? 'Reply overdue' : 'Reply in ' + span(deadline - now);
+}
+
+export function ReplyTime({ ticket, now }) {
+  const summary = responseLabel(ticket, now);
+  if (!summary) return null;
+  const late = ticket.responseBreached || (toDate(ticket.firstResponseAt || ticket.resolvedAt) || now) > toDate(ticket.responseDueAt);
+  return <div className={late ? 'sla-text breach' : 'sla-text'} title={fmt(ticket.responseDueAt)}>{summary}</div>;
+}
+
+export const durationLabel = hours => hours < 1 ? Math.round(hours * 60) + ' min' : Number(hours.toFixed(1)) + ' h';
+
 // Small shared UI helpers.
 export const STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 export const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];

@@ -36,6 +36,16 @@ public class Ticket {
     private LocalDateTime createdAt;
     private LocalDateTime dueAt;
     private LocalDateTime resolvedAt;
+    // Null deadline keeps historical tickets outside this new SLA.
+    private LocalDateTime responseDueAt;
+    private LocalDateTime firstResponseAt;
+    private LocalDateTime responseEscalatedAt;
+
+    public boolean missedResponse(LocalDateTime now) {
+        if (responseDueAt == null) return false;
+        LocalDateTime end = firstResponseAt != null ? firstResponseAt : resolvedAt;
+        return responseEscalatedAt != null || (end == null ? now : end).isAfter(responseDueAt);
+    }
 
     @Builder.Default
     private boolean slaBreached = false;

@@ -38,6 +38,7 @@ export default function Admin() {
 
       <section className="panel">
         <h2>SLA rules</h2>
+        <p className="muted small">New tickets use these targets. The first reply from support or an admin other than the requester stops the response clock.</p>
         <p className="muted small">New tickets get their due time from these resolution hours. Existing tickets keep their original due time.</p>
         <table>
           <thead><tr><th>Priority</th><th>First response (hours)</th><th>Resolution (hours)</th><th /></tr></thead>

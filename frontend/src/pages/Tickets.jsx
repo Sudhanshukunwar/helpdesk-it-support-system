@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { Badge, SlaBar, ErrorNote, STATUSES, PRIORITIES, CATEGORIES, label } from '../ui';
+import { useClock, ReplyTime, pendingReply, overdue, toDate, Badge, SlaBar, ErrorNote, STATUSES, PRIORITIES, CATEGORIES, label } from '../ui';
 
 function NewTicket({ onCreated, onCancel }) {
   const [f, setF] = useState({ title: '', description: '', category: CATEGORIES[0], priority: 'MEDIUM' });
@@ -47,16 +47,26 @@ export default function Tickets() {
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [status, setStatus] = useState('');
+  const now = useClock();
+  const [priority, setPriority] = useState('');
+  const [queue, setQueue] = useState('');
   const [q, setQ] = useState('');
   const [unassigned, setUnassigned] = useState(false);
 
   const load = () => api('/api/tickets').then(setList).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
 
-  const shown = useMemo(() => (list || []).filter((t) =>
+  const shown = useMemo(() => {
+    const filtered = (list || []).filter((t) =>
+    (!priority || t.priority === priority) &&
+    (queue !== 'reply' || pendingReply(t)) &&
+    (queue !== 'overdue' || overdue(t, now)) &&
     (!status || t.status === status) &&
     (!unassigned || !t.assignedToId) &&
-    (!q || `${t.title} ${t.id} ${t.category || ''}`.toLowerCase().includes(q.toLowerCase()))), [list, status, q, unassigned]);
+    (!q || `${t.title} ${t.id} ${t.category || ''}`.toLowerCase().includes(q.toLowerCase())));
+    const due = t => Math.min(+toDate(t.dueAt), pendingReply(t) ? +toDate(t.responseDueAt) : Infinity);
+    return queue ? filtered.sort((a, b) => due(a) - due(b)) : filtered;
+  }, [list, status, q, unassigned, now, priority, queue]);
 
   return (
     <>
@@ -69,10 +79,22 @@ export default function Tickets() {
 
       <div className="filters">
         <input placeholder="Search by title, number or category" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
         </select>
+        <select aria-label="Priority" value={priority} onChange={e => setPriority(e.target.value)}>
+          <option value="">All priorities</option>
+          {PRIORITIES.map(p => <option key={p} value={p}>{label(p)}</option>)}
+        </select>
+        <select aria-label="Deadline" value={queue} onChange={e => setQueue(e.target.value)}>
+          <option value="">All deadlines</option>
+          <option value="reply">Awaiting first reply</option>
+          <option value="overdue">Overdue</option>
+        </select>
+        {(q || status || priority || queue || unassigned) && <button className="link-btn" onClick={() => {
+          setQ(''); setPriority(''); setQueue(''); setStatus(''); setUnassigned(false);
+        }}>Clear filters</button>}
         {user.role !== 'EMPLOYEE' && (
           <label className="check"><input type="checkbox" checked={unassigned} onChange={(e) => setUnassigned(e.target.checked)} /> Unassigned only</label>
         )}
@@ -93,11 +115,11 @@ export default function Tickets() {
               {shown.map((t) => (
                 <tr key={t.id} className="clickable" onClick={() => nav(`/tickets/${t.id}`)}>
                   <td className="muted">{t.id}</td>
-                  <td><div className="t-title">{t.title}</div><div className="muted small">{t.category} · {t.createdByName}</div></td>
+                  <td><button className="link-btn t-title">{t.title}</button><div className="muted small">{t.category} · {t.createdByName}</div></td>
                   <td><Badge kind="p" value={t.priority} /></td>
                   <td><Badge kind="s" value={t.status} /></td>
                   <td>{t.assignedToName || <span className="muted">Unassigned</span>}</td>
-                  <td><SlaBar ticket={t} /></td>
+                  <td><SlaBar ticket={t} /><ReplyTime ticket={t} now={now} /></td>
                 </tr>
               ))}
             </tbody>

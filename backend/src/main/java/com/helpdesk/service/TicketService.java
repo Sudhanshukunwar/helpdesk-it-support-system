@@ -34,6 +34,10 @@ public class TicketService {
         return tickets.findById(id).orElseThrow(() -> new NotFoundException("Ticket not found"));
     }
 
+    private Ticket forUpdate(Long id) {
+        return tickets.forUpdate(id).orElseThrow(() -> new NotFoundException("Ticket not found"));
+    }
+
     private static String nice(Enum<?> e) {
         String n = e.name();
         return n.charAt(0) + n.substring(1).toLowerCase().replace('_', ' ');
@@ -69,17 +73,20 @@ public class TicketService {
                 t.getStatus(), t.getPriority(),
                 c.getId(), c.getName(),
                 a == null ? null : a.getId(), a == null ? null : a.getName(),
-                t.getCreatedAt(), t.getDueAt(), t.getResolvedAt(), t.isSlaBreached());
+                t.getCreatedAt(), t.getDueAt(), t.getResolvedAt(), t.isSlaBreached(),
+                t.getResponseDueAt(), t.getFirstResponseAt(), t.missedResponse(LocalDateTime.now()));
     }
 
     // ---------- tickets ----------
     public TicketResponse create(CreateTicketRequest r, String email) {
         var user = current(email);
-        int hours = slaRepo.findById(r.priority()).map(SlaPolicy::getResolutionHours).orElse(24);
+        var policy = slaRepo.findById(r.priority()).orElseGet(() -> new SlaPolicy(r.priority(), 4, 24));
+        var now = LocalDateTime.now();
         var t = tickets.save(Ticket.builder()
                 .title(r.title().trim()).description(r.description()).category(r.category())
                 .status(TicketStatus.OPEN).priority(r.priority())
-                .createdBy(user).dueAt(LocalDateTime.now().plusHours(hours)).build());
+                .createdBy(user).responseDueAt(now.plusHours(policy.getResponseHours()))
+                .dueAt(now.plusHours(policy.getResolutionHours())).build());
         history.record(t, user, HistoryAction.CREATED, "Created with " + nice(t.getPriority()) + " priority");
         notifications.notifyRole(Role.ADMIN, "New " + t.getPriority() + " ticket #" + t.getId() + ": " + t.getTitle(), t.getId());
         return toDto(t);
@@ -105,10 +112,12 @@ public class TicketService {
 
     public TicketResponse assign(Long id, Long assigneeId, String email) {
         var actor = current(email);
-        var t = find(id);
+        var t = forUpdate(id);
         var agent = users.findById(assigneeId).orElseThrow(() -> new NotFoundException("Assignee not found"));
         if (agent.getRole() != Role.SUPPORT) throw new BadRequestException("Assignee must be a support agent");
+        if (!agent.isActive()) throw new BadRequestException("Choose an active support agent");
         var previous = t.getAssignedTo();
+        if (previous != null && Objects.equals(previous.getId(), agent.getId())) return toDto(t);
         var oldStatus = t.getStatus();
         t.setAssignedTo(agent);
         history.record(t, actor, HistoryAction.ASSIGNED, previous == null
@@ -118,14 +127,13 @@ public class TicketService {
             t.setStatus(TicketStatus.IN_PROGRESS);
             history.record(t, actor, HistoryAction.STATUS_CHANGED, "Open → In progress");
         }
-        notifications.notify(agent, "Ticket #" + t.getId() + " assigned to you: " + t.getTitle(), t.getId());
         notifyParties(t, actor, "Ticket #" + t.getId() + " was assigned to " + agent.getName());
         return toDto(t);
     }
 
     public TicketResponse claim(Long id, String email) {
         var agent = current(email);
-        var t = find(id);
+        var t = forUpdate(id);
         if (t.getAssignedTo() != null) throw new BadRequestException("Ticket is already assigned");
         var oldStatus = t.getStatus();
         t.setAssignedTo(agent);
@@ -140,7 +148,7 @@ public class TicketService {
 
     public TicketResponse updateStatus(Long id, TicketStatus status, String email) {
         var u = current(email);
-        var t = find(id);
+        var t = forUpdate(id);
         checkAccess(t, u);
         if (u.getRole() == Role.EMPLOYEE && status != TicketStatus.CLOSED)
             throw new AccessDeniedException("Employees can only close their own tickets");
@@ -169,8 +177,13 @@ public class TicketService {
     // ---------- comments ----------
     public CommentResponse addComment(Long id, String message, String email) {
         var u = current(email);
-        var t = find(id);
+        var t = forUpdate(id);
         checkAccess(t, u);
+        if (message == null || message.isBlank()) throw new BadRequestException("Enter a comment");
+        if (t.getResponseDueAt() != null && t.getFirstResponseAt() == null && t.getResolvedAt() == null
+                && u.getRole() != Role.EMPLOYEE && !Objects.equals(u.getId(), t.getCreatedBy().getId())) {
+            t.setFirstResponseAt(LocalDateTime.now());
+        }
         var c = comments.save(Comment.builder().ticket(t).user(u).message(message.trim()).build());
         notifyParties(t, u, u.getName() + " commented on ticket #" + t.getId());
         return toDto(c);

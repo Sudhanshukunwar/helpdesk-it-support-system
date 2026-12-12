@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api';
-import { ErrorNote, label } from '../ui';
+import { durationLabel, ErrorNote, label } from '../ui';
 
 const STATUS_COLORS = { OPEN: '#2B6CB0', IN_PROGRESS: '#B7791F', RESOLVED: '#2F855A', CLOSED: '#718096' };
 const PRIORITY_COLORS = { LOW: '#718096', MEDIUM: '#2B6CB0', HIGH: '#C05621', CRITICAL: '#C53030' };
@@ -21,7 +21,7 @@ export default function Analytics() {
       <header className="page-head"><h1>Analytics</h1></header>
       <div className="stats">
         <div className="stat"><div className="stat-n">{d.total}</div><div className="muted">Total tickets</div></div>
-        <div className="stat"><div className="stat-n">{d.avgResolutionHours}h</div><div className="muted">Average time to resolve</div></div>
+        <div className="stat"><div className="stat-n">{durationLabel(d.avgResolutionHours)}</div><div className="muted">Average time to resolve</div></div>
         <div className="stat"><div className={`stat-n ${d.slaBreachPercent > 0 ? 'red' : ''}`}>{d.slaBreachPercent}%</div><div className="muted">Tickets that breached SLA</div></div>
       </div>
 
