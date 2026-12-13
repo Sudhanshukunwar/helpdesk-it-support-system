@@ -4,6 +4,30 @@
 
 React (Vite) · Spring Boot 3 · MySQL · JPA/Hibernate · Spring Security + JWT · Docker
 
+[Open the live HelpDesk app](https://sudhanshu-helpdesk.onrender.com/)
+
+## Screenshots
+
+These screenshots use sample tickets and fictional names.
+
+### Ticket queue
+
+Filter by priority, status, or deadline to find overdue tickets and requests awaiting a first reply.
+
+![HelpDesk ticket queue showing priorities, assigned agents, and time remaining](docs/screenshots/tickets.png)
+
+### Ticket details
+
+Follow the conversation and activity history alongside the first-response and resolution deadlines.
+
+![A network ticket with a support conversation, activity timeline, and SLA timers](docs/screenshots/ticket-details.png)
+
+### Analytics
+
+Compare ticket volumes by status and priority, then check each agent’s workload.
+
+![Analytics dashboard showing resolution time, SLA breaches, and ticket counts by agent](docs/screenshots/analytics.png)
+
 ## Run everything
 ```bash
 docker compose up --build
